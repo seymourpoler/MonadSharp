@@ -19,10 +19,10 @@ jobs:
           dotnet-version: 11.0.x
 
       - name: Restore
-        run: dotnet restore Monads.sln
+        run: dotnet restore MonadSharp.sln
 
       - name: Build
-        run: dotnet build Monads.sln --configuration Release --no-restore
+        run: dotnet build MonadSharp.sln --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test Monads.sln --configuration Release --no-build
+        run: dotnet test MonadSharp.sln --configuration Release --no-build

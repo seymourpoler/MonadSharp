@@ -1,0 +1,187 @@
+using MonadSharp.Either;
+using System;
+using System.Threading.Tasks;
+using NSubstitute;
+using Shouldly;
+using Xunit;
+
+namespace MonadSharp.Test.Either;
+
+public class EitherLinqShould
+{
+    private readonly User user;
+    private readonly Product product;
+    private readonly Bus bus;
+
+    public EitherLinqShould()
+    {
+        user = new User { Email = "user@example.com", Price = 10 };
+        product = new Product { Id = Guid.NewGuid(), Name = "Product", Price = 25 };
+        bus = NSubstitute.Substitute.For<Bus>();
+    }
+
+    [Fact]
+    public async Task Run_a_query_with_async_either_steps()
+    {
+        var savedPurchases = 0;
+
+        var result = await (
+            from foundUser in FindUserAsync(user).ToAsync()
+            from foundProduct in FindProductAsync(product).ToAsync()
+            from purchase in Purchase.Create(foundUser, foundProduct).ToAsync()
+            from saved in SavePurchaseAsync(() => savedPurchases++).ToAsync()
+            from _ in PublishPurchaseCreated(foundProduct, purchase).ToAsync()
+            select saved
+        );
+
+        result.Match(onRight: _ => true, onLeft: _ => false).ShouldBeTrue();
+        savedPurchases.ShouldBe(1);
+        await bus.Received(1).PublishAsync(Arg.Is<PurchaseCreated>(x =>
+            x.Email == user.Email &&
+            x.Name == product.Name &&
+            x.Price == product.Price));
+    }
+
+    [Fact]
+    public async Task Stop_a_query_when_a_step_returns_left()
+    {
+        var error = new Error { Message = "product not found" };
+        var numberOfProducts = 0;
+        var numberOfsavedPurchases = 0;
+
+        var result = await (
+            from foundUser in FindUserAsync(user).ToAsync()
+            from foundProduct in FindProductAsync(error, () => numberOfProducts++).ToAsync()
+            from purchase in Purchase.Create(foundUser, product: null).ToAsync()
+            from saved in SavePurchaseAsync(() => numberOfsavedPurchases++).ToAsync()
+            from _ in PublishPurchaseCreated(product: null, purchase).ToAsync()
+            select saved
+        );
+
+        result.Match(onRight: _ => false, onLeft: left => left == error).ShouldBeTrue();
+        numberOfProducts.ShouldBe(1);
+        numberOfsavedPurchases.ShouldBe(0);
+        await bus.DidNotReceive().PublishAsync(Arg.Any<PurchaseCreated>());
+    }
+
+    [Fact]
+    public async Task Run_a_query_mixing_async_and_sync_either_steps()
+    {
+        var savedPurchases = 0;
+
+        var result = await (
+            from foundUser in FindUserAsync(user)
+            from foundProduct in FindProductAsync(product)
+            from purchase in Purchase.Create(foundUser, foundProduct)
+            from saved in SavePurchaseAsync(() => savedPurchases++)
+            select saved
+        );
+
+        result.Match(onRight: _ => true, onLeft: _ => false).ShouldBeTrue();
+        savedPurchases.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Select_a_value_from_an_async_either()
+    {
+        var result = await FindUserAsync(user).Select(foundUser => foundUser.Email);
+
+        result.Match(onRight: email => email == user.Email, onLeft: _ => false).ShouldBeTrue();
+    }
+
+    private static async Task<IEither<Error, User>> FindUserAsync(User user)
+    {
+        return Either<Error, User>.Right(user);
+    }
+
+    private static async Task<IEither<Error, Product>> FindProductAsync(Product product)
+    {
+        return Either<Error, Product>.Right(product);
+    }
+
+    private static async Task<IEither<Error, Product>> FindProductAsync(Error error, Action onFind)
+    {
+        onFind.Invoke();
+        return Either<Error, Product>.Left(error);
+    }
+
+    private static async Task<IEither<Error, Unit>> SavePurchaseAsync(Action onSave)
+    {
+        onSave.Invoke();
+        return Either<Error, Unit>.Right(Unit.Default);
+    }
+
+    private async Task<IEither<Error, Unit>> PublishPurchaseCreated(Product product, Purchase purchase)
+    {
+        if (product is null)
+        {
+            return Either<Error, Unit>.Left(new Error { Message = "missing product" });
+        }
+
+        await bus.PublishAsync(new PurchaseCreated
+        {
+            Email = purchase.Email,
+            Name = product.Name,
+            Price = purchase.Price,
+            CreatedAtUtc = purchase.CreatedAtUtc
+        });
+        return Either<Error, Unit>.Right(Unit.Default);
+    }
+
+    private class Error
+    {
+        public string Message { get; set; }
+    }
+
+    private class User
+    {
+        public string Email { get; set; }
+        public float Price { get; set; }
+    }
+
+    private class Product
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; }
+        public float Price { get; set; }
+    }
+
+    private class Purchase
+    {
+        private Purchase(string email, Guid idProduct, float price)
+        {
+            Email = email;
+            IdProduct = idProduct;
+            Price = price;
+            CreatedAtUtc = DateTime.UtcNow;
+        }
+
+        public string Email { get; }
+        public Guid IdProduct { get; }
+        public float Price { get; }
+        public DateTime CreatedAtUtc { get; }
+
+        public static IEither<Error, Purchase> Create(User user, Product product)
+        {
+            if (product is null)
+            {
+                return Either<Error, Purchase>.Left(new Error { Message = "product is required" });
+            }
+
+            return Either<Error, Purchase>.Right(new Purchase(user.Email, product.Id, product.Price));
+        }
+    }
+
+    private class PurchaseCreated
+    {
+        public string Email { get; set; }
+        public string Name { get; set; }
+        public float Price { get; set; }
+        public DateTime CreatedAtUtc { get; set; }
+    }
+
+    public interface Bus
+    {
+        Task PublishAsync<T>(T message);
+    }
+}

@@ -157,7 +157,7 @@ $RECYCLE.BIN/
 
 .idea
 .git
-src/Monad.Maybe/bin
-src/Monad.Maybe/obj
-test/Monad.Maybe.Test/bin
-test/Monad.Maybe.Test/obj
+src/MonadSharp/bin
+src/MonadSharp/obj
+test/MonadSharp.Test/bin
+test/MonadSharp.Test/obj

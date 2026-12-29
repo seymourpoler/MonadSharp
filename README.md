@@ -1,9 +1,9 @@
-# Monads
+# MonadSharp
 [![CI](https://github.com/seymourpoler/dotnetMonads/actions/workflows/ci.yml/badge.svg)](https://github.com/seymourpoler/dotnetMonads/actions/workflows/ci.yml)
 
 A simple implementation of monads in csharp, 
 
-# Monad.Maybe
+# Maybe
 Create Monad from
 ```c#
 	Maybe<string>.Of("Hello")
@@ -19,7 +19,7 @@ Simple string tokenizer
 		.Bind<List<string>> (y => y.Split(' ').ToList<string>())
 		.Match(x => x, _ => new List<string>());
 ```
-# Monad.Either
+# Either
 Create Monad from:
 ```csharp
 Either<Left, Right>.Right(new Right());
@@ -36,7 +36,7 @@ return Either<Left, Right>.Right(new Right())
 
 ## LINQ query syntax
 
-`Either` is represented by `IEither<TLeft, TRight>`, with `Left` and `Right` case implementations. It supports LINQ query syntax through the async extensions in `Monad.Either`. Start the query from a `Task<IEither<TLeft, TRight>>`; call `ToAsync()` to lift a synchronous `IEither` into a task (on an existing task it simply returns the same task):
+`Either` is represented by `IEither<TLeft, TRight>`, with `Left` and `Right` case implementations. It supports LINQ query syntax through the async extensions in `MonadSharp.Either`. Start the query from a `Task<IEither<TLeft, TRight>>`; call `ToAsync()` to lift a synchronous `IEither` into a task (on an existing task it simply returns the same task):
 
 ```csharp
 var result = await (

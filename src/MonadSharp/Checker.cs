@@ -1,14 +1,14 @@
 using System;
 
-namespace MonadSharp.Shared;
-    
+namespace MonadSharp;
+
 public static class Checker
 {
-    public static void Null<TException>(object value) where TException: Exception
+    public static void Null<TException>(object value) where TException : Exception
     {
         if (value is null)
         {
             throw (TException)Activator.CreateInstance(typeof(TException));
         }
-    } 
+    }
 }
